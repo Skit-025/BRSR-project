@@ -100,10 +100,9 @@ export const consolidationApi = {
 // Reporting
 // ─────────────────────────────────────────────────────────────────
 export const reportingApi = {
-  compile:    (data)  => api.post('/reporting/compile', data),
-  getReports: ()      => api.get('/reporting/reports'),
-  getReport:  (id)    => api.get(`/reporting/reports/${id}`),
-  exportHtml: (id)    => api.get(`/reporting/export/html/${id}`, { responseType: 'blob' }),
-  exportPdf:  (id)    => api.get(`/reporting/export/pdf/${id}`,  { responseType: 'blob' }),
-  getSnapshot:(id)    => api.get(`/reporting/snapshot/${id}`),
+  compile:    (data)  => api.post('/reports/compile', data),
+  getReports: (params) => api.get('/reports', { params }),
+  getReport:  (entityId, periodId) => api.get(`/reports/brsr/${entityId}/${periodId}`),
+  exportHtml: (entityId, periodId) => api.get(`/reports/export/html/${entityId}/${periodId}`, { responseType: 'blob' }),
+  exportPdf:  (entityId, periodId) => api.get(`/reports/export/pdf/${entityId}/${periodId}`, { responseType: 'blob' }),
 };

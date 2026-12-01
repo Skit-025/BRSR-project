@@ -76,6 +76,12 @@
       "name": "HIGWAY EXPANSION TO KHURDHA",
       "type": "project",
       "parentId": "BU-TRANSPORTATION"
+    },
+    {
+      "id": "PRJ-NH-18-HIGHWAY-C-9350",
+      "name": "NH-18 Highway construction ",
+      "type": "project",
+      "parentId": "BU-TRANSPORTATION"
     }
   ],
   "statuses": {

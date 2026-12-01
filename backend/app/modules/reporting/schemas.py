@@ -7,7 +7,7 @@ class SectionAData(BaseModel):
     cin: str = "U45200TG2006PLC050277"
     reporting_boundary: str = "Consolidated (Subsidiaries, JVs, and Operating Sites)"
     financial_year: str
-    total_employees: int
+    total_employees: Optional[int] = None
     operating_plants_and_sites_count: int
 
 class SectionBData(BaseModel):
@@ -47,3 +47,6 @@ class BRSRFullReportResponse(BaseModel):
     principle_6_summary: Optional[Dict[str, Any]] = None
     reporting_coverage: Optional[Dict[str, Any]] = None
     is_partially_reported: bool = False
+    # Source-backed disclosures used by the statutory Annexure renderer.
+    section_a_disclosures: Dict[str, Any] = {}
+    section_b_disclosures: Dict[str, Any] = {}

@@ -1,264 +1,107 @@
-import { useState } from 'react';
-import { useReports, useCompileReport } from '../hooks/useApi';
-import { FileBarChart, Download, Play, CheckCircle, Hash, Calendar, Building2, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Building2, Download, Play, FileBarChart } from 'lucide-react';
+import { orgApi, reportingApi } from '../api/client';
 
-const MOCK_REPORTS = [
-  {
-    id: 1, name: 'MEIL BRSR FY 2024-25', period: 'FY 2024-25', node: 'MEIL Group',
-    status: 'compiled', compiled_at: '2024-10-04 14:45',
-    sha256_seal: 'f3a9c2b1d8e74f65a2309b4c7d1e8f29a43c56b7d8e90f123456789abcdef01',
-    sections: ['Section A', 'Section B', 'Section C – P1 to P9'],
-    completeness: 74,
-    highlights: [
-      'Total GHG (Scope 1+2): 6,480 tCO₂e',
-      'Renewable Energy Share: 18%',
-      'Total Employees: 12,480 (28% female)',
-      'LTIFR: 0.34 per million hours',
-      'CSR Expenditure: ₹8.4 Cr',
-    ]
-  },
-  {
-    id: 2, name: 'MEIL BRSR FY 2023-24', period: 'FY 2023-24', node: 'MEIL Group',
-    status: 'compiled', compiled_at: '2024-09-01 10:00',
-    sha256_seal: 'a1b2c3d4e5f6789012345678abcdef0123456789abcdef0123456789abcdef01',
-    sections: ['Section A', 'Section B', 'Section C – P1 to P9'],
-    completeness: 91,
-    highlights: [
-      'Total GHG (Scope 1+2): 7,100 tCO₂e',
-      'Renewable Energy Share: 12%',
-      'Total Employees: 11,200 (24% female)',
-    ]
-  },
-];
-
-const SECTION_A = [
-  { field: 'Corporate Identity Number (CIN)', value: 'U40300TG1981PLC002978' },
-  { field: 'Registered Name', value: 'Megha Engineering & Infrastructures Ltd.' },
-  { field: 'Year of Incorporation', value: '1989' },
-  { field: 'Registered Office', value: 'Hyderabad, Telangana, India' },
-  { field: 'Total Employees (Permanent)', value: '12,480' },
-  { field: 'Total Workers', value: '4,200' },
-  { field: 'Reporting Period', value: 'April 1, 2024 – March 31, 2025' },
-  { field: 'Reporting Boundary', value: 'Consolidated (Equity Basis)' },
-  { field: 'Stock Exchange(s)', value: 'BSE, NSE' },
-];
-
-const SECTION_B_PRINCIPLES = [
-  { p: 'P1', label: 'Business Ethics & Transparency', coverage: 85 },
-  { p: 'P2', label: 'Sustainable Products & Services', coverage: 72 },
-  { p: 'P3', label: 'Employee Wellbeing', coverage: 90 },
-  { p: 'P4', label: 'Stakeholder Engagement', coverage: 68 },
-  { p: 'P5', label: 'Human Rights', coverage: 78 },
-  { p: 'P6', label: 'Environment', coverage: 82 },
-  { p: 'P7', label: 'Policy Advocacy', coverage: 55 },
-  { p: 'P8', label: 'Inclusive Growth (CSR)', coverage: 94 },
-  { p: 'P9', label: 'Customer Value', coverage: 70 },
-];
+const label = (value) => value == null || value === '' ? 'Not provided' : String(value);
 
 export default function Reporting() {
-  const { data } = useReports();
-  const compileReport = useCompileReport();
-  const reports = data || MOCK_REPORTS;
+  const [nodes, setNodes] = useState([]);
+  const [periods, setPeriods] = useState([]);
+  const [entityId, setEntityId] = useState('');
+  const [periodId, setPeriodId] = useState('');
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const [selected, setSelected] = useState(reports[0]?.id || null);
-  const [section, setSection]   = useState('overview');
-  const [compiling, setCompiling] = useState(false);
+  useEffect(() => {
+    Promise.all([orgApi.getNodes(), orgApi.getPeriods()]).then(([n, p]) => {
+      const reportable = (n.data || []).filter(x => ['group', 'company', 'subsidiary', 'root'].includes(String(x.type).toLowerCase()));
+      setNodes(reportable);
+      setPeriods(p.data || []);
+      setEntityId(reportable[0]?.id || '');
+      setPeriodId(p.data?.[0]?.id || '');
+    }).catch(e => setError(e.response?.data?.detail || 'Could not load entities and reporting periods.'));
+  }, []);
 
-  const report = reports.find(r => r.id === selected) || reports[0];
+  const entity = useMemo(() => nodes.find(n => n.id === entityId), [nodes, entityId]);
+  const period = useMemo(() => periods.find(p => p.id === periodId), [periods, periodId]);
 
-  const handleCompile = async () => {
-    setCompiling(true);
-    try { await compileReport.mutateAsync({ node_id: 1, period_id: 1 }); } catch {}
-    setTimeout(() => setCompiling(false), 2500);
+  const loadReport = async () => {
+    if (!entityId || !periodId) return;
+    setLoading(true); setError('');
+    try {
+      const response = await reportingApi.getReport(entityId, periodId);
+      setReport(response.data);
+    } catch (e) {
+      setReport(null);
+      setError(e.response?.data?.detail || 'Report could not be compiled from the selected application data.');
+    } finally { setLoading(false); }
   };
 
-  const handleExport = (type) => {
-    alert(`Export as ${type.toUpperCase()} – in production this downloads the file from /reporting/export/${type}/${report?.id}`);
+  const compile = async () => {
+    if (!entityId || !periodId) return;
+    setLoading(true); setError('');
+    try {
+      await reportingApi.compile({ entity_id: entityId, period_id: periodId });
+      await loadReport();
+    } catch (e) {
+      setError(e.response?.data?.detail || 'Report compilation failed.');
+      setLoading(false);
+    }
   };
 
-  return (
-    <div className="page-content anim-fade">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">BRSR Report</h1>
-          <p className="page-subtitle">SEBI Business Responsibility & Sustainability Report · Cryptographically sealed</p>
-        </div>
-        <div className="page-actions">
-          <button className="btn btn-secondary btn-sm" onClick={() => handleExport('html')}>
-            <Download size={13} /> HTML
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => handleExport('pdf')}>
-            <Download size={13} /> PDF
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={handleCompile} disabled={compiling}>
-            <Play size={13} /> {compiling ? 'Compiling…' : 'Recompile'}
-          </button>
-        </div>
-      </div>
+  const exportFile = async (kind) => {
+    if (!entityId || !periodId) return;
+    setError('');
+    try {
+      const result = kind === 'pdf'
+        ? await reportingApi.exportPdf(entityId, periodId)
+        : await reportingApi.exportHtml(entityId, periodId);
+      const url = URL.createObjectURL(result.data);
+      if (kind === 'html') window.open(url, '_blank', 'noopener');
+      else {
+        const a = document.createElement('a'); a.href = url; a.download = `BRSR_${entity?.code || entityId}_${period?.code || periodId}.pdf`; a.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) { setError(e.response?.data?.detail || `Could not export ${kind.toUpperCase()}.`); }
+  };
 
-      <div className="grid-2" style={{ alignItems: 'start', gridTemplateColumns: '300px 1fr' }}>
-        {/* Report list */}
-        <div className="card">
-          <div className="card-header">
-            <div className="card-title">Reports</div>
-          </div>
-          {reports.map((r) => (
-            <div key={r.id}
-              onClick={() => setSelected(r.id)}
-              style={{
-                padding: '14px 18px',
-                borderBottom: '1px solid var(--border-subtle)',
-                cursor: 'pointer',
-                background: selected === r.id ? 'var(--bg-hover)' : 'transparent',
-                transition: 'background 0.15s',
-              }}
-            >
-              <div style={{ fontWeight: 600, fontSize: 13 }}>{r.name}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 3 }}>
-                <Building2 size={10} style={{ display: 'inline', marginRight: 4 }} />{r.node}
-              </div>
-              <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span className="badge badge-green"><CheckCircle size={10} /> {r.status}</span>
-                <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{r.completeness}% complete</span>
-              </div>
-              <div className="progress-bar-wrap" style={{ marginTop: 6 }}>
-                <div className="progress-bar-fill" style={{ width: `${r.completeness}%` }} />
-              </div>
-            </div>
-          ))}
-        </div>
+  const summary = report?.principle_6_summary?.current || {};
+  const sectionA = report?.section_a_disclosures || {};
+  const sectionB = report?.section_b_disclosures || {};
+  const fieldRows = [
+    ['Entity', report?.entity_name], ['CIN', report?.section_a?.cin],
+    ['Financial year', report?.financial_year], ['Reporting boundary', sectionA['13']],
+    ['Incorporation year', sectionA['3']], ['Registered office', sectionA['4']],
+    ['Employees', report?.section_a?.total_employees], ['Operating sites', report?.section_a?.operating_plants_and_sites_count],
+  ];
 
-        {/* Report viewer */}
-        {report && (
-          <div className="flex-col gap-4">
-            {/* Seal */}
-            <div className="card" style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(16,185,129,0.05))', border: '1px solid var(--border-brand)' }}>
-              <div className="card-body" style={{ padding: '16px 20px' }}>
-                <div className="flex items-center gap-2" style={{ marginBottom: 8 }}>
-                  <Hash size={14} color="var(--brand-400)" />
-                  <span style={{ fontWeight: 700, fontSize: 13 }}>Cryptographic Seal</span>
-                  <span className="badge badge-green" style={{ marginLeft: 'auto' }}><CheckCircle size={10} /> SHA-256 Valid</span>
-                </div>
-                <div className="mono text-sm" style={{ color: 'var(--text-secondary)', wordBreak: 'break-all', fontSize: 10 }}>
-                  {report.sha256_seal}
-                </div>
-                <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-muted)' }}>
-                  <Calendar size={10} style={{ display: 'inline', marginRight: 4 }} />
-                  Compiled: {report.compiled_at}
-                </div>
-              </div>
-            </div>
-
-            {/* Section tabs */}
-            <div className="tabs">
-              {['overview', 'section_a', 'section_b', 'highlights'].map(s => (
-                <button key={s} className={`tab-btn ${section === s ? 'active' : ''}`}
-                  onClick={() => setSection(s)}>
-                  {s === 'section_a' ? 'Section A' : s === 'section_b' ? 'Section B' : s === 'highlights' ? 'Key Data' : 'Overview'}
-                </button>
-              ))}
-            </div>
-
-            {/* Overview */}
-            {section === 'overview' && (
-              <div className="card anim-scale">
-                <div className="card-header"><div className="card-title">Report Overview</div></div>
-                <div className="card-body flex-col gap-3">
-                  {[
-                    { l: 'Report Name', v: report.name },
-                    { l: 'Period', v: report.period },
-                    { l: 'Boundary Node', v: report.node },
-                    { l: 'Completeness', v: `${report.completeness}%` },
-                    { l: 'Sections Covered', v: report.sections.join(', ') },
-                  ].map(({l, v}) => (
-                    <div key={l} className="flex justify-between" style={{ borderBottom: '1px solid var(--border-subtle)', paddingBottom: 10 }}>
-                      <span className="text-muted text-sm">{l}</span>
-                      <span style={{ fontWeight: 500, textAlign: 'right', maxWidth: '60%' }}>{v}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Section A */}
-            {section === 'section_a' && (
-              <div className="card anim-scale">
-                <div className="card-header">
-                  <div>
-                    <div className="card-title">Section A – Company Overview</div>
-                    <div className="card-subtitle text-muted text-sm">General disclosures as per SEBI BRSR format</div>
-                  </div>
-                </div>
-                <div className="table-wrap">
-                  <table>
-                    <thead><tr><th>Field</th><th>Disclosure</th></tr></thead>
-                    <tbody>
-                      {SECTION_A.map(r => (
-                        <tr key={r.field}>
-                          <td className="text-muted" style={{ fontWeight: 500 }}>{r.field}</td>
-                          <td style={{ fontWeight: 600 }}>{r.value}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* Section B */}
-            {section === 'section_b' && (
-              <div className="card anim-scale">
-                <div className="card-header">
-                  <div>
-                    <div className="card-title">Section B – Management Declaration</div>
-                    <div className="card-subtitle text-muted text-sm">Coverage by BRSR principle</div>
-                  </div>
-                </div>
-                <div className="card-body flex-col gap-3">
-                  {SECTION_B_PRINCIPLES.map((p) => (
-                    <div key={p.p}>
-                      <div className="flex justify-between items-center" style={{ marginBottom: 5 }}>
-                        <div className="flex items-center gap-2">
-                          <span className="badge badge-brand" style={{ minWidth: 32 }}>{p.p}</span>
-                          <span style={{ fontSize: 12, fontWeight: 500 }}>{p.label}</span>
-                        </div>
-                        <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontFamily: 'JetBrains Mono' }}>{p.coverage}%</span>
-                      </div>
-                      <div className="progress-bar-wrap">
-                        <div className={`progress-bar-fill ${p.coverage >= 80 ? 'green' : p.coverage >= 60 ? 'amber' : 'red'}`}
-                          style={{ width: `${p.coverage}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Key highlights */}
-            {section === 'highlights' && (
-              <div className="card anim-scale">
-                <div className="card-header">
-                  <div className="card-title">Key ESG Highlights</div>
-                </div>
-                <div className="card-body flex-col gap-2">
-                  {report.highlights.map((h, i) => (
-                    <div key={i} style={{
-                      display: 'flex', alignItems: 'center', gap: 10,
-                      padding: '10px 14px',
-                      background: 'var(--bg-elevated)',
-                      borderRadius: 'var(--radius-md)',
-                      border: '1px solid var(--border-subtle)'
-                    }}>
-                      <CheckCircle size={14} color="var(--emerald-400)" />
-                      <span style={{ fontSize: 13 }}>{h}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+  return <div className="page-content anim-fade">
+    <div className="page-header">
+      <div><h1 className="page-title">BRSR Report</h1><p className="page-subtitle">Compiled from disclosures stored for the selected entity and reporting period.</p></div>
+      <div className="page-actions">
+        <button className="btn btn-secondary btn-sm" onClick={() => exportFile('html')} disabled={!report}><FileBarChart size={13}/> Preview HTML</button>
+        <button className="btn btn-secondary btn-sm" onClick={() => exportFile('pdf')} disabled={!report}><Download size={13}/> PDF</button>
+        <button className="btn btn-primary btn-sm" onClick={compile} disabled={loading || !entityId || !periodId}><Play size={13}/>{loading ? 'Compiling…' : 'Compile report'}</button>
       </div>
     </div>
-  );
+    {error && <div className="card" role="alert" style={{padding:14, color:'var(--red-500)'}}>{error}</div>}
+    <div className="card" style={{marginBottom:16}}><div className="card-body" style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}>
+      <label className="flex items-center gap-2"><Building2 size={15}/><span>Entity</span><select value={entityId} onChange={e=>{setEntityId(e.target.value);setReport(null)}}>{nodes.map(n=><option key={n.id} value={n.id}>{n.name} ({n.code})</option>)}</select></label>
+      <label className="flex items-center gap-2"><span>Reporting period</span><select value={periodId} onChange={e=>{setPeriodId(e.target.value);setReport(null)}}>{periods.map(p=><option key={p.id} value={p.id}>{p.financial_year || p.code}</option>)}</select></label>
+      <span className="text-muted text-sm">Changing either selection recompiles against that entity’s saved disclosures.</span>
+    </div></div>
+    {!report ? <div className="card"><div className="card-body">Select an entity and period, then compile the report to preview its saved disclosures.</div></div> : <div className="flex-col gap-4">
+      <div className="card"><div className="card-header"><div className="card-title">Report integrity</div></div><div className="card-body">
+        <div className="text-sm">Snapshot SHA-256: <span className="mono">{report.snapshot_hash}</span></div>
+        <div className="text-muted text-sm" style={{marginTop:6}}>Compiled {new Date(report.generated_at).toLocaleString()} · {report.report_type} · {report.period_code}</div>
+      </div></div>
+      <div className="card"><div className="card-header"><div className="card-title">Section A · General disclosures</div></div><div className="table-wrap"><table><thead><tr><th>Disclosure</th><th>Value from application</th></tr></thead><tbody>{fieldRows.map(([k,v])=><tr key={k}><td>{k}</td><td>{label(v)}</td></tr>)}</tbody></table></div></div>
+      <div className="card"><div className="card-header"><div className="card-title">Section B · Governance and policies</div></div><div className="table-wrap"><table><thead><tr><th>Disclosure</th><th>Value from application</th></tr></thead><tbody>{Object.entries(sectionB).map(([k,v])=><tr key={k}><td>{k.replaceAll('_',' ')}</td><td>{label(v)}</td></tr>)}</tbody></table></div></div>
+      <div className="card"><div className="card-header"><div className="card-title">Section C · Principle 6 metrics</div></div><div className="table-wrap"><table><thead><tr><th>Disclosure</th><th>Current FY</th><th>Unit</th></tr></thead><tbody>{[
+        ['Energy consumption',summary.energy?.total,'GJ'],['Water withdrawn',summary.water?.withdrawn,'kL'],['Scope 1 emissions',summary.ghg?.scope1,'tCO₂e'],['Scope 2 emissions',summary.ghg?.scope2,'tCO₂e'],['Scope 3 emissions',summary.ghg?.scope3,'tCO₂e'],['Waste generated',summary.waste?.generated,'MT'],
+      ].map(([k,v,u])=><tr key={k}><td>{k}</td><td>{label(v)}</td><td>{u}</td></tr>)}</tbody></table></div></div>
+      <div className="card"><div className="card-body text-muted text-sm">Only disclosures currently collected by the application can be populated. Fields shown as “Not provided” have no saved value; unsupported principles are not represented as measured data.</div></div>
+    </div>}
+  </div>;
 }

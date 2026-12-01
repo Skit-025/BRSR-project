@@ -285,25 +285,55 @@ def compile_brsr_report(
         )
 
     sec_a_rows = (fields.get("grp_seca_1_24_rows") or {}).get("current") or []
-    cin_val = next((r.get("response") for r in sec_a_rows if "cin" in str(r.get("particulars", "")).lower()), "U45201TG2006PLC050271")
-    sites_count = len([n for n in esg_store.get_nodes() if n["type"] in ("project", "site", "plant", "manufacturing")])
+    def _row_value(rows, needle):
+        row = next((r for r in rows if needle in str(r.get("particulars", "")).lower()), None)
+        return row.get("response") if row else None
+
+    # Preserve the complete collected profile so each statutory field can be
+    # populated from its own disclosure rather than a company-wide constant.
+    section_a_disclosures = {
+        str(r.get("item_no") or r.get("particulars") or index): r.get("response")
+        for index, r in enumerate(sec_a_rows, 1)
+        if isinstance(r, dict) and r.get("response") not in (None, "")
+    }
+    cin_val = _row_value(sec_a_rows, "cin")
+    scoped_node_ids = set(esg_store.get_descendant_ids(store_node_id))
+    sites_count = len([
+        n for n in esg_store.get_nodes()
+        if n["id"] in scoped_node_ids and n["type"] in ("project", "site", "plant", "manufacturing")
+    ])
 
     section_a = SectionAData(
         corporate_name=node.name,
-        cin=str(cin_val),
+        cin=str(cin_val or "Not provided"),
         financial_year=fy_info["current"],
-        total_employees=0,
+        total_employees=None,
         operating_plants_and_sites_count=sites_count,
     )
     section_b = SectionBData(
-        policy_governance_score=f"Policy covers P6: {_fv('grp_secb_1_policy_coverage', 'current', 'Yes')} | Standards: {_fv('grp_secb_6_standards', 'current', 'ISO 14001')}",
-        board_oversight_committee=str(_fv("grp_secb_8_highest_authority", "current", "Board ESG Committee")),
+        policy_governance_score=f"Policy covers P6: {_fv('grp_secb_1_policy_coverage', 'current', 'Not provided')} | Standards: {_fv('grp_secb_6_standards', 'current', 'Not provided')}",
+        board_oversight_committee=str(_fv("grp_secb_8_highest_authority", "current", "Not provided")),
     )
+    section_b_disclosures = {
+        key: _fv(key, "current", None)
+        for key in (
+            "grp_secb_1_policy_coverage", "grp_secb_2_board_approval",
+            "grp_secb_3_web_link", "grp_secb_4_procedures",
+            "grp_secb_5_value_chain_ext", "grp_secb_6_standards",
+            "grp_secb_7_committee", "grp_secb_8_highest_authority",
+            "grp_secb_9_independent_eval", "grp_secb_10_targets",
+            "grp_secb_10_performance", "grp_secb_11_external_assessment",
+        )
+    }
 
     raw_payload = json.dumps({
         "entity_id": node.id,
         "period_id": period.id,
         "p6": principle_6_summary,
+        "section_a": section_a.model_dump(),
+        "section_a_disclosures": section_a_disclosures,
+        "section_b": section_b.model_dump(),
+        "section_b_disclosures": section_b_disclosures,
     }, sort_keys=True, default=str)
     snapshot_hash = hashlib.sha256(raw_payload.encode("utf-8")).hexdigest()
 
@@ -339,4 +369,6 @@ def compile_brsr_report(
         principle_6_summary=principle_6_summary,
         reporting_coverage={"total_expected": 6, "reported_count": 6, "missing_count": 0},
         is_partially_reported=False,
+        section_a_disclosures=section_a_disclosures,
+        section_b_disclosures=section_b_disclosures,
     )

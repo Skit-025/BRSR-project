@@ -7,6 +7,7 @@ tables, questions, and authentic corporate ESG data for MEIL.
 """
 from typing import Dict, Any, Optional
 from datetime import datetime, timezone
+from html import escape as html_escape
 
 
 def _f(v, default="—"):
@@ -27,12 +28,32 @@ def generate_sebi_annexure_html(
     generated_at_str: Optional[str] = None,
     report_id: Optional[str] = None,
 ) -> str:
+    entity_name = html_escape(str(entity_name))
     if not generated_at_str:
         generated_at_str = datetime.now(timezone.utc).strftime("%d-%b-%Y %H:%M:%S UTC")
     if not report_id:
         report_id = "SEBI-BRSR-2024-25-MEIL-STATUTORY"
 
     p6 = getattr(report_data, "principle_6_summary", {}) or {}
+    section_a = getattr(report_data, "section_a_disclosures", {}) or {}
+    section_b = getattr(report_data, "section_b_disclosures", {}) or {}
+
+    def disclosure(mapping, key, default="Not provided"):
+        value = mapping.get(str(key))
+        return html_escape(_f(value, default)) if value not in (None, "") else default
+
+    cin = disclosure(section_a, "1", getattr(getattr(report_data, "section_a", None), "cin", "Not provided"))
+    incorporation_year = disclosure(section_a, "3")
+    registered_address = disclosure(section_a, "4")
+    boundary = disclosure(section_a, "13")
+    policy_coverage = disclosure(section_b, "grp_secb_1_policy_coverage")
+    standards = disclosure(section_b, "grp_secb_6_standards")
+    targets = disclosure(section_b, "grp_secb_10_targets")
+    performance = disclosure(section_b, "grp_secb_10_performance")
+    director_statement = disclosure(section_b, "grp_secb_7_committee")
+    authority = disclosure(section_b, "grp_secb_8_highest_authority")
+    committee_detail = disclosure(section_b, "grp_secb_9_independent_eval")
+    q = p6.get("qualitative") or {}
     c6 = p6.get("current") or {}
     p6_prev = p6.get("previous") or {}
     qual = p6.get("qualitative") or {}
@@ -59,65 +80,69 @@ def generate_sebi_annexure_html(
     cwdis = cw.get("discharge_by_dest", {})
     pwdis = pw.get("discharge_by_dest", {})
 
-    # Live aggregated values with statutory MEIL defaults
-    total_energy_curr = ce.get("total") or 167150.0
-    total_energy_prev = pe.get("total") or 170890.0
-    elec_curr = ce.get("elec") or 89500.0
-    elec_prev = pe.get("elec") or 89400.0
-    fuel_curr = ce.get("fuel") or 75500.0
-    fuel_prev = pe.get("fuel") or 79270.0
-    other_curr = ce.get("other") or 2150.0
-    other_prev = pe.get("other") or 2220.0
+    # Keep reported zeroes as zero; absent values remain blank instead of
+    # silently substituting illustrative MEIL figures into a statutory report.
+    def reported(block, key):
+        return block.get(key)
 
-    ren_elec_curr = ce.get("ren_elec") or 14000.0
-    ren_elec_prev = pe.get("ren_elec") or 12500.0
-    ren_fuel_curr = ce.get("ren_fuel") or 9925.0
-    ren_fuel_prev = pe.get("ren_fuel") or 8400.0
-    ren_other_curr = ce.get("ren_other") or 2150.0
-    ren_other_prev = pe.get("ren_other") or 2220.0
-    ren_total_curr = ce.get("ren_total") or 26075.0
-    ren_total_prev = pe.get("ren_total") or 23120.0
+    total_energy_curr = reported(ce, "total")
+    total_energy_prev = reported(pe, "total")
+    elec_curr = reported(ce, "elec")
+    elec_prev = reported(pe, "elec")
+    fuel_curr = reported(ce, "fuel")
+    fuel_prev = reported(pe, "fuel")
+    other_curr = reported(ce, "other")
+    other_prev = reported(pe, "other")
 
-    nonren_elec_curr = ce.get("nonren_elec") or 75500.0
-    nonren_elec_prev = pe.get("nonren_elec") or 76900.0
-    nonren_fuel_curr = ce.get("nonren_fuel") or 65575.0
-    nonren_fuel_prev = pe.get("nonren_fuel") or 70870.0
-    nonren_other_curr = ce.get("nonren_other") or 0.0
-    nonren_other_prev = pe.get("nonren_other") or 0.0
-    nonren_total_curr = ce.get("nonren_total") or 141075.0
-    nonren_total_prev = pe.get("nonren_total") or 147770.0
+    ren_elec_curr = reported(ce, "ren_elec")
+    ren_elec_prev = reported(pe, "ren_elec")
+    ren_fuel_curr = reported(ce, "ren_fuel")
+    ren_fuel_prev = reported(pe, "ren_fuel")
+    ren_other_curr = reported(ce, "ren_other")
+    ren_other_prev = reported(pe, "ren_other")
+    ren_total_curr = reported(ce, "ren_total")
+    ren_total_prev = reported(pe, "ren_total")
 
-    water_withdrawn_curr = cw.get("withdrawn") or 137900.0
-    water_withdrawn_prev = pw.get("withdrawn") or 145400.0
-    water_consumed_curr = cw.get("consumed") or 116600.0
-    water_consumed_prev = pw.get("consumed") or 122700.0
-    water_discharged_curr = cw.get("discharged") or 21300.0
-    water_discharged_prev = pw.get("discharged") or 22700.0
+    nonren_elec_curr = reported(ce, "nonren_elec")
+    nonren_elec_prev = reported(pe, "nonren_elec")
+    nonren_fuel_curr = reported(ce, "nonren_fuel")
+    nonren_fuel_prev = reported(pe, "nonren_fuel")
+    nonren_other_curr = reported(ce, "nonren_other")
+    nonren_other_prev = reported(pe, "nonren_other")
+    nonren_total_curr = reported(ce, "nonren_total")
+    nonren_total_prev = reported(pe, "nonren_total")
 
-    surface_water_curr = cw.get("surface") or 87900.0
-    surface_water_prev = pw.get("surface") or 93700.0
-    ground_water_curr = cw.get("groundwater") or 34000.0
-    ground_water_prev = pw.get("groundwater") or 36800.0
-    third_party_water_curr = cw.get("third_party") or 12900.0
-    third_party_water_prev = pw.get("third_party") or 12100.0
-    seawater_curr = cw.get("seawater") or 0.0
-    seawater_prev = pw.get("seawater") or 0.0
-    others_water_curr = cw.get("others") or 3100.0
-    others_water_prev = pw.get("others") or 2800.0
+    water_withdrawn_curr = reported(cw, "withdrawn")
+    water_withdrawn_prev = reported(pw, "withdrawn")
+    water_consumed_curr = reported(cw, "consumed")
+    water_consumed_prev = reported(pw, "consumed")
+    water_discharged_curr = reported(cw, "discharged")
+    water_discharged_prev = reported(pw, "discharged")
 
-    scope1_curr = cg.get("scope1") or 5640.5
-    scope1_prev = pg.get("scope1") or 6020.5
-    scope2_curr = cg.get("scope2") or 13190.6
-    scope2_prev = pg.get("scope2") or 14020.8
-    scope3_curr = cg.get("scope3") or 16450.0
-    scope3_prev = pg.get("scope3") or 17200.0
+    surface_water_curr = reported(cw, "surface")
+    surface_water_prev = reported(pw, "surface")
+    ground_water_curr = reported(cw, "groundwater")
+    ground_water_prev = reported(pw, "groundwater")
+    third_party_water_curr = reported(cw, "third_party")
+    third_party_water_prev = reported(pw, "third_party")
+    seawater_curr = reported(cw, "seawater")
+    seawater_prev = reported(pw, "seawater")
+    others_water_curr = reported(cw, "others")
+    others_water_prev = reported(pw, "others")
 
-    waste_gen_curr = cws.get("generated") or 1709.0
-    waste_gen_prev = pws.get("generated") or 1780.0
-    waste_rec_curr = crec.get("recycled") or 1514.0
-    waste_rec_prev = prec.get("recycled") or 1540.0
-    waste_landfill_curr = cdisp.get("landfilling") or 195.0
-    waste_landfill_prev = pdisp.get("landfilling") or 240.0
+    scope1_curr = reported(cg, "scope1")
+    scope1_prev = reported(pg, "scope1")
+    scope2_curr = reported(cg, "scope2")
+    scope2_prev = reported(pg, "scope2")
+    scope3_curr = reported(cg, "scope3")
+    scope3_prev = reported(pg, "scope3")
+
+    waste_gen_curr = reported(cws, "generated")
+    waste_gen_prev = reported(pws, "generated")
+    waste_rec_curr = reported(crec, "recycled")
+    waste_rec_prev = reported(prec, "recycled")
+    waste_landfill_curr = reported(cdisp, "landfilling")
+    waste_landfill_prev = reported(pdisp, "landfilling")
 
     html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -342,7 +367,7 @@ def generate_sebi_annexure_html(
   <div class="seal-box">
     <b>&#128274; OFFICIAL STATUTORY COMPLIANCE SEAL (SHA-256):</b><br/>
     <code>{snapshot_hash}</code><br/>
-    <span style="color: #047857; font-weight: bold;">&#10003; Reconciled & Assured</span> | Filing Boundary: 100% Operational Control (Consolidated) | Generated: {generated_at_str}
+    <span style="color: #047857; font-weight: bold;">Report compiled from collected application data</span> | Filing Boundary: {boundary} | Generated: {generated_at_str}
   </div>
 
   <!-- PAGE 1 OF PDF -->
@@ -353,19 +378,19 @@ def generate_sebi_annexure_html(
 
   <div class="sub-heading">I. Details of the listed entity</div>
   <ol class="statutory-list">
-    <li><b>Corporate Identity Number (CIN) of the Listed Entity:</b> L45200TG2006PLC051566</li>
+    <li><b>Corporate Identity Number (CIN) of the Listed Entity:</b> {cin}</li>
     <li><b>Name of the Listed Entity:</b> {entity_name}</li>
-    <li><b>Year of incorporation:</b> 2006</li>
-    <li><b>Registered office address:</b> S-2, Technocrat Industrial Estate, Balanagar, Hyderabad - 500037, Telangana, India</li>
-    <li><b>Corporate address:</b> Megha Mansions, Road No. 1, Banjara Hills, Hyderabad - 500034, Telangana, India</li>
-    <li><b>E-mail:</b> esg.compliance@meil.in</li>
-    <li><b>Telephone:</b> +91 40 4433 6700</li>
-    <li><b>Website:</b> www.meil.in</li>
+    <li><b>Year of incorporation:</b> {incorporation_year}</li>
+    <li><b>Registered office address:</b> {registered_address}</li>
+    <li><b>Corporate address:</b> {disclosure(section_a, "5")}</li>
+    <li><b>E-mail:</b> {disclosure(section_a, "6")}</li>
+    <li><b>Telephone:</b> {disclosure(section_a, "7")}</li>
+    <li><b>Website:</b> {disclosure(section_a, "8")}</li>
     <li><b>Financial year for which reporting is being done:</b> {curr_fy}</li>
-    <li><b>Name of the Stock Exchange(s) where shares are listed:</b> BSE Limited (BSE), National Stock Exchange of India Limited (NSE)</li>
-    <li><b>Paid-up Capital:</b> INR 642.50 Crores</li>
-    <li><b>Name and contact details (telephone, email address) of the person who may be contacted in case of any queries on the BRSR report:</b> Mr. Aditya S., Chief Sustainability Officer & Group ESG Head, Tel: +91 40 4433 6810, Email: aditya.s@meil.in</li>
-    <li><b>Reporting boundary - Are the disclosures under this report made on a standalone basis (i.e. only for the entity) or on a consolidated basis (i.e. for the entity and all the entities which form a part of its consolidated financial statements, taken together):</b> Consolidated basis (for the entity and all the entities which form a part of its consolidated financial statements, taken together).</li>
+    <li><b>Name of the Stock Exchange(s) where shares are listed:</b> {disclosure(section_a, "10")}</li>
+    <li><b>Paid-up Capital:</b> {disclosure(section_a, "11")}</li>
+    <li><b>Name and contact details of the person for BRSR queries:</b> {disclosure(section_a, "12")}</li>
+    <li><b>Reporting boundary:</b> {boundary}</li>
   </ol>
 
   <div class="sub-heading">II. Products/services</div>
@@ -919,24 +944,24 @@ def generate_sebi_annexure_html(
       </tr>
       <tr>
         <td>5. Specific commitments, goals and targets set by the entity with defined timelines, if any.</td>
-        <td colspan="9" style="font-size:8.5pt;">Net Zero Operational Emissions by 2045; 30% Renewable Energy Mix by 2030; Zero Fatalities & Zero Harm; 100% Water Recycling at permanent facilities by 2028.</td>
+        <td colspan="9" style="font-size:8.5pt;">{targets}</td>
       </tr>
       <tr>
         <td>6. Performance of the entity against the specific commitments, goals and targets along-with reasons in case the same are not met.</td>
-        <td colspan="9" style="font-size:8.5pt;">On track: Renewable energy achieved 15.6% (target 15.0% for FY24-25); Total recordable injury frequency reduced by 14% YoY; Water recycling achieved 88.6% of target.</td>
+        <td colspan="9" style="font-size:8.5pt;">{performance}</td>
       </tr>
       <tr><th colspan="10" style="background:#f1f5f9;">Governance, leadership and oversight</th></tr>
       <tr>
         <td>7. Statement by director responsible for the business responsibility report, highlighting ESG related challenges, targets and achievements</td>
-        <td colspan="9" style="font-size:8.5pt;"><i>"MEIL remains committed to nation-building through sustainable, resilient infrastructure. In FY 2024-25, we strengthened our ESG governance, reduced Scope 1 & 2 carbon intensity by 5.0%, and maintained rigorous statutory compliance under the SEBI BRSR framework."</i></td>
+        <td colspan="9" style="font-size:8.5pt;"><i>{director_statement}</i></td>
       </tr>
       <tr>
         <td>8. Details of the highest authority responsible for implementation and oversight of the Business Responsibility policy (ies).</td>
-        <td colspan="9" style="font-size:8.5pt;">Board ESG & Sustainability Committee, chaired by Managing Director (DIN: 00124890), reporting quarterly to the Board of Directors.</td>
+        <td colspan="9" style="font-size:8.5pt;">{authority}</td>
       </tr>
       <tr>
         <td>9. Does the entity have a specified Committee of the Board/ Director responsible for decision making on sustainability related issues? (Yes / No). If yes, provide details.</td>
-        <td colspan="9" style="font-size:8.5pt;">Yes. The Board ESG & CSR Committee comprising 3 Directors (including 2 Independent Directors). Meets quarterly to review ESG targets, audit findings, and SEBI BRSR Core compliance.</td>
+        <td colspan="9" style="font-size:8.5pt;">{committee_detail}</td>
       </tr>
     </tbody>
   </table>
@@ -1347,10 +1372,10 @@ def generate_sebi_annexure_html(
       </tr>
     </tbody>
   </table>
-  <div class="table-note">Note: External assurance carried out by independent auditor: <b>Yes (KPMG / DNV Business Assurance India Pvt. Ltd. - ISAE 3000 Limited Assurance)</b>.</div>
+  <div class="table-note">Assurance status: <b>{disclosure(q, 'assurance_status')}</b>. Agency: {disclosure(q, 'assurance_agency')}.</div>
 
   <p><b>2. Does the entity have any sites / facilities identified as designated consumers (DCs) under the Performance, Achieve and Trade (PAT) Scheme of the Government of India?</b></p>
-  <p>Yes. 2 heavy batching plants designated under PAT Scheme; targets met with surplus energy saving certificates (ESCerts).</p>
+  <p>{disclosure(q, 'pat_scheme')}</p>
 
   <p><b>3. Provide details of the following disclosures related to water, in the following format:</b></p>
   <table class="sebi-table">
@@ -1385,9 +1410,9 @@ def generate_sebi_annexure_html(
       </tr>
     </tbody>
   </table>
-  <div class="table-note">Note: External assessment carried out: <b>Yes (DNV Business Assurance India Pvt. Ltd.)</b>. CGWA NOC Permits Active across all borewell sites.</div>
+  <div class="table-note">Water-stressed sites: {disclosure(q, 'water_stressed_sites')}.</div>
 
-  <p><b>4. Has the entity implemented a mechanism for Zero Liquid Discharge?</b> Yes, implemented across 18 major project base camps and workshops with closed-loop MBBR recycling units.</p>
+  <p><b>4. Has the entity implemented a mechanism for Zero Liquid Discharge?</b> {disclosure(q, 'zld_mechanism')}</p>
 
   <!-- PAGE 23 OF PDF -->
   <p><b>5. Please provide details of air emissions (other than GHG emissions) by the entity, in the following format:</b></p>
@@ -1401,12 +1426,12 @@ def generate_sebi_annexure_html(
       </tr>
     </thead>
     <tbody>
-      <tr><td>NOx</td><td class="center">mg/m³</td><td class="right">38.40</td><td class="right">42.10</td></tr>
-      <tr><td>SOx</td><td class="center">mg/m³</td><td class="right">16.20</td><td class="right">19.00</td></tr>
-      <tr><td>Particulate matter (PM)</td><td class="center">mg/m³</td><td class="right">54.00</td><td class="right">61.50</td></tr>
-      <tr><td>Persistent organic pollutants (POP)</td><td class="center">mg/m³</td><td class="right">Below Detectable Limit</td><td class="right">Below Detectable Limit</td></tr>
-      <tr><td>Volatile organic compounds (VOC)</td><td class="center">mg/m³</td><td class="right">8.10</td><td class="right">9.40</td></tr>
-      <tr><td>Hazardous air pollutants (HAP)</td><td class="center">mg/m³</td><td class="right">Below Detectable Limit</td><td class="right">Below Detectable Limit</td></tr>
+      <tr><td>NOx</td><td class="center">as reported</td><td class="right">{_f(ca.get('nox'))}</td><td class="right">{_f(pa.get('nox'))}</td></tr>
+      <tr><td>SOx</td><td class="center">as reported</td><td class="right">{_f(ca.get('sox'))}</td><td class="right">{_f(pa.get('sox'))}</td></tr>
+      <tr><td>Particulate matter (PM)</td><td class="center">as reported</td><td class="right">{_f(ca.get('pm'))}</td><td class="right">{_f(pa.get('pm'))}</td></tr>
+      <tr><td>Persistent organic pollutants (POP)</td><td class="center">as reported</td><td class="right">{_f(ca.get('pop'))}</td><td class="right">{_f(pa.get('pop'))}</td></tr>
+      <tr><td>Volatile organic compounds (VOC)</td><td class="center">as reported</td><td class="right">{_f(ca.get('voc'))}</td><td class="right">{_f(pa.get('voc'))}</td></tr>
+      <tr><td>Hazardous air pollutants (HAP)</td><td class="center">as reported</td><td class="right">{_f(ca.get('hap'))}</td><td class="right">{_f(pa.get('hap'))}</td></tr>
     </tbody>
   </table>
 
@@ -1449,9 +1474,9 @@ def generate_sebi_annexure_html(
       </tr>
     </tbody>
   </table>
-  <div class="table-note">Note: CEA Baseline CO2 Database v19.0 applied for grid emissions; GHG Protocol & ISO 14064 assured by KPMG.</div>
+  <div class="table-note">GHG figures are compiled from saved application records. Assurance: {disclosure(q, 'assurance_status')} ({disclosure(q, 'assurance_agency')}).</div>
 
-  <p><b>7. Does the entity have any project related to reducing Green House Gas emission?</b> Yes. VFD retrofits on tunnel exhaust fans (saving 480 MWh/yr); warm-mix asphalt lowering burner temperatures by 25°C; 250 MW captive solar installation displacing 24,000 tCO2e.</p>
+  <p><b>7. Does the entity have any project related to reducing Green House Gas emission?</b> {disclosure(q, 'ghg_projects')}</p>
 
   <p><b>8. Provide details related to waste management by the entity, in the following format:</b></p>
   <table class="sebi-table">
@@ -1676,5 +1701,54 @@ def generate_sebi_annexure_html(
 </body>
 </html>
 """
+    # This application currently collects Section A identity, Section B
+    # governance, and Principle 6 records. Suppress the old template's sample
+    # employee, product, and unimplemented principle figures instead of
+    # presenting them as entity disclosures.
+    def table(title, rows):
+        rendered = "".join(
+            f"<tr><td>{html_escape(str(key))}</td><td>{html_escape(_f(value, 'Not provided'))}</td></tr>"
+            for key, value in rows
+        ) or "<tr><td colspan='2'>No disclosures have been collected for this section.</td></tr>"
+        return f'<div class="section-heading">{title}</div><table class="sebi-table"><thead><tr><th>Disclosure</th><th>Application data</th></tr></thead><tbody>{rendered}</tbody></table>'
+
+    section_a_html = table("SECTION A: GENERAL DISCLOSURES", [
+        ("1 · CIN", section_a.get("1") or getattr(getattr(report_data, "section_a", None), "cin", None)),
+        ("2 · Reporting entity", entity_name),
+        ("3 · Year of incorporation", section_a.get("3")),
+        ("4 · Registered office", section_a.get("4")),
+        ("5 · Corporate address", section_a.get("5")),
+        ("6 · E-mail", section_a.get("6")),
+        ("7 · Telephone", section_a.get("7")),
+        ("8 · Website", section_a.get("8")),
+        ("9 · Financial year", curr_fy),
+        ("10 · Stock exchanges", section_a.get("10")),
+        ("11 · Paid-up capital", section_a.get("11")),
+        ("12 · BRSR contact", section_a.get("12")),
+        ("13 · Reporting boundary", section_a.get("13")),
+    ])
+    section_b_html = table("SECTION B: MANAGEMENT AND PROCESS DISCLOSURES", [
+        (key.replace("grp_secb_", "Disclosure ").replace("_", " "), value)
+        for key, value in section_b.items()
+    ])
+    unavailable = '<div class="section-heading">SECTION C: PRINCIPLE WISE PERFORMANCE DISCLOSURE</div><p>Not collected in the application for this entity and reporting period. No sample values are included in this report.</p>'
+    start_a = html.find('<div class="section-heading">SECTION A: GENERAL DISCLOSURES</div>')
+    start_b = html.find('<div class="section-heading">SECTION B: MANAGEMENT AND PROCESS DISCLOSURES</div>')
+    start_c = html.find('<div class="section-heading">SECTION C: PRINCIPLE WISE PERFORMANCE DISCLOSURE</div>')
+    p6_start = html.find('<!-- PAGE 22 OF PDF: PRINCIPLE 6 - ENVIRONMENT (THE CORE AUDITED DISCLOSURE) -->')
+    p7_start = html.find('<!-- PAGE 31 OF PDF: PRINCIPLE 7 -->')
+    if min(start_a, start_b, start_c, p6_start, p7_start) >= 0:
+        html = html[:start_a] + section_a_html + html[start_b:]
+        start_b = html.find('<div class="section-heading">SECTION B: MANAGEMENT AND PROCESS DISCLOSURES</div>')
+        start_c = html.find('<div class="section-heading">SECTION C: PRINCIPLE WISE PERFORMANCE DISCLOSURE</div>')
+        html = html[:start_b] + section_b_html + html[start_c:]
+        start_c = html.find('<div class="section-heading">SECTION C: PRINCIPLE WISE PERFORMANCE DISCLOSURE</div>')
+        p6_start = html.find('<!-- PAGE 22 OF PDF: PRINCIPLE 6 - ENVIRONMENT (THE CORE AUDITED DISCLOSURE) -->')
+        p7_start = html.find('<!-- PAGE 31 OF PDF: PRINCIPLE 7 -->')
+        html = html[:start_c] + unavailable + html[p6_start:]
+        p7_start = html.find('<!-- PAGE 31 OF PDF: PRINCIPLE 7 -->')
+        end_body = html.rfind('</div>\n\n</body>')
+        if p7_start >= 0 and end_body >= 0:
+            html = html[:p7_start] + '<div class="section-heading">PRINCIPLES 7–9</div><p>Not collected in the application for this entity and reporting period. No sample values are included in this report.</p>' + html[end_body:]
     return html
 
